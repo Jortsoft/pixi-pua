@@ -1383,13 +1383,6 @@ pre {
 
 /* Gallery cards */
 
-.gallery-canvas {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-
 .gallery-card {
   --tone: var(--line-strong);
   display: flex;
@@ -1425,6 +1418,19 @@ pre {
   background-size: 22px 22px;
   background-position: center;
   transition: background-color 0.2s;
+}
+
+.gallery-card-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+:root[data-theme='dark'] .gallery-card-preview[data-scheme='light'],
+:root:not([data-theme='dark']) .gallery-card-preview[data-scheme='dark'] {
+  display: none;
 }
 
 .gallery-card:hover .gallery-card-stage {

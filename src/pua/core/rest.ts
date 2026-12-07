@@ -7,9 +7,6 @@ const restScales = new WeakMap<PuaTarget, XY>();
 const restPositions = new WeakMap<PuaTarget, XY>();
 const restAlphas = new WeakMap<PuaTarget, number>();
 
-// "Rest" = where the object settles once its current animation ends.
-// Out-animations remember it so the matching In-animation can bring the object back.
-
 export function takeRestScale(target: PuaTarget): XY {
   const active = find(target, 'scale');
   const saved = restScales.get(target);

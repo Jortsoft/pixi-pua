@@ -308,7 +308,6 @@ function drawButton(label: string, width = 150, height = 52): Container {
   return container;
 }
 
-// Pointer hand with the fingertip at the origin, so the hand position is the touch point.
 function drawHand(): Container {
   const container = new Container();
 

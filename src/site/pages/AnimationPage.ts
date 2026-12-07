@@ -1,4 +1,4 @@
-import { animationCatalog, AnimationEntry, componentFor, ParamValues, PUA_VERSION, SCALE_PARAM } from '../catalog';
+import { animationCatalog, AnimationEntry, componentFor, ParamValues, SCALE_PARAM } from '../catalog';
 import { AssetPanel } from '../components/AssetPanel';
 import { CodeBlock, usageCode } from '../components/CodeBlock';
 import { DevPanel } from '../components/DevPanel';
@@ -7,7 +7,7 @@ import { downloadComponent } from '../download/download';
 import { PreviewStage } from '../pixi/PreviewStage';
 import { sceneAssets } from '../pixi/scenes';
 import { routeHref } from '../router';
-import { buildStandalone } from '../standalone/bundle';
+import { buildCore, buildStandalone, CORE_FILE } from '../standalone/bundle';
 import { Page } from './Page';
 
 export class AnimationPage implements Page {
@@ -22,7 +22,14 @@ export class AnimationPage implements Page {
   private readonly assetPanel = new AssetPanel();
   private readonly assetCard: HTMLElement;
   private readonly code = new CodeBlock('Usage · copy & paste');
-  private readonly source = new CodeBlock('Component source', { tall: true });
+  private readonly coreButton = h('button', {
+    class: 'btn btn-sm',
+    type: 'button',
+    text: `Copy ${CORE_FILE}.ts`,
+    title: 'The shared core that every component imports. One copy serves all of them.',
+    onclick: () => this.copyCore()
+  });
+  private readonly source = new CodeBlock('Component source', { tall: true, actions: [this.coreButton] });
   private readonly downloadButton: HTMLButtonElement;
   private readonly pager = h('div', { class: 'pager' });
 
@@ -48,7 +55,7 @@ export class AnimationPage implements Page {
       class: 'btn btn-sm btn-primary',
       type: 'button',
       text: 'Download .zip',
-      title: 'Component source, usage snippet, preset values and the preview assets',
+      title: 'Component source, the shared core, usage snippet, preset values and the preview assets',
       onclick: () => this.download()
     });
 
@@ -130,7 +137,7 @@ export class AnimationPage implements Page {
 
     const component = componentFor(entry);
     this.source.setTitle(`Component source · ${component.name}.ts`);
-    this.source.setCode(buildStandalone(component, PUA_VERSION));
+    this.source.setCode(buildStandalone(component));
 
     const keys = sceneAssets[entry.demo];
     this.assetPanel.setKeys(keys);
@@ -149,6 +156,18 @@ export class AnimationPage implements Page {
   private replay = (): void => {
     if (this.entry && this.stage) this.stage.play(this.entry, this.values);
   };
+
+  private async copyCore(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(buildCore());
+      this.coreButton.textContent = 'Copied!';
+    } catch {
+      this.coreButton.textContent = 'Copy failed';
+    }
+    window.setTimeout(() => {
+      this.coreButton.textContent = `Copy ${CORE_FILE}.ts`;
+    }, 1400);
+  }
 
   private async download(): Promise<void> {
     if (!this.entry || !this.stage) return;

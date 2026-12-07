@@ -296,7 +296,7 @@ export class DocsPage implements Page {
       'overview',
       'Overview',
       para(
-        `\`${PACKAGE}\` is a library of ${total} ready-made UI animations for PixiJS. Every animation is one function call on a display object: no timelines, no animation instances to manage. It works with PixiJS v7 and v8, ships with TypeScript types, and has no dependency other than PixiJS itself.`
+        `\`${PACKAGE}\` is a library of ${total} ready-made UI animations for PixiJS. Every animation is one function call on a display object: no timelines, no animation instances to manage. It works with PixiJS v7 and v8, ships with TypeScript types, and runs every animation on \`@tweenjs/tween.js\`.`
       ),
       table(
         ['Category', 'Count', 'What it is for'],
@@ -332,7 +332,7 @@ export class DocsPage implements Page {
       code('npm', `npm install ${PACKAGE}`),
       code('yarn / pnpm', `yarn add ${PACKAGE}\npnpm add ${PACKAGE}`),
       para(
-        '`pixi.js` is a peer dependency (`^7.0.0 || ^8.0.0`). The library uses the copy your project already has, so PixiJS is never bundled twice.'
+        '`pixi.js` is a peer dependency (`^7.0.0 || ^8.0.0`). The library uses the copy your project already has, so PixiJS is never bundled twice. `@tweenjs/tween.js` is a regular dependency and is installed automatically.'
       )
     );
 
@@ -527,14 +527,14 @@ export class DocsPage implements Page {
       'single-file',
       'Using one component without npm',
       para(
-        'If you prefer not to add a dependency, every component is also available as a single self-contained TypeScript file:'
+        'If you prefer not to add the package, every component is also available as a small TypeScript file. It imports one shared file, `pua-core.ts`, which is the same for every component:'
       ),
       steps([
         'Open the component in the gallery and tune it in the dev panel.',
-        'Copy the **Component source** block, or press **Download .zip** to get the file together with a usage snippet and the preview assets.',
-        "Save the file next to your UI code and import from it: `import { pop } from './pop'`."
+        'Copy the **Component source** block and `pua-core.ts` (the button next to it), or press **Download .zip** to get both files together with a usage snippet and the preview assets.',
+        "Save both files next to your UI code and import from the component: `import { pop } from './pop'`."
       ]),
-      para('The file needs only `pixi.js` and works on v7 and v8, exactly like the package.')
+      para('The files need `pixi.js` and `@tweenjs/tween.js`, and work on PixiJS v7 and v8, exactly like the package.')
     );
 
     this.add(

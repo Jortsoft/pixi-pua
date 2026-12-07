@@ -10,6 +10,10 @@ export const DIRECTIONS: Record<SlideDirection, XY> = {
   bottom: { x: 0, y: 1 }
 };
 
+export function scaleBy(rest: XY, x: number, y = x): XY {
+  return { x: rest.x * x, y: rest.y * y };
+}
+
 export function visualSize(target: PuaTarget): { width: number; height: number } {
   const bounds = target.getLocalBounds();
   return {
@@ -20,7 +24,6 @@ export function visualSize(target: PuaTarget): { width: number; height: number }
 
 const MARGIN = 24;
 
-// Offset (in the parent space of the target) that places the object fully outside the screen.
 export function offscreenOffset(target: PuaTarget, direction: SlideDirection): XY {
   const bounds = target.getBounds();
   const screenWidth = window.innerWidth;

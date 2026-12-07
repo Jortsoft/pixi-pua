@@ -1,14 +1,17 @@
 import { assetSlots } from '../assets/AssetStore';
 import { animationCatalog, AnimationEntry, animationGroups, gameTags } from '../catalog';
+import type { ColorScheme } from '../colorScheme';
 import { AssetPanel } from '../components/AssetPanel';
 import { h } from '../dom';
-import { GalleryStage } from '../pixi/GalleryStage';
 import type { DemoKind } from '../pixi/scenes';
+import { previewUrl } from '../previews';
 import { routeHref } from '../router';
 import { Page } from './Page';
 
 type Facet = 'behavior' | 'games' | 'target';
 type SortMode = 'type' | 'name';
+
+const SCHEMES: ColorScheme[] = ['light', 'dark'];
 
 interface Tag {
   facet: Facet;
@@ -19,7 +22,6 @@ interface Tag {
 interface GalleryCard {
   entry: AnimationEntry;
   el: HTMLElement;
-  stageEl: HTMLElement;
 }
 
 interface Section {
@@ -116,7 +118,6 @@ export class GalleryPage implements Page {
   private readonly assetPanel = new AssetPanel(assetSlots.map((slot) => slot.key));
   private readonly observer: ResizeObserver;
   private sections: Section[] = [];
-  private stage?: GalleryStage;
   private mounted = false;
   private columns = 1;
   private resizeFrame = 0;
@@ -265,17 +266,13 @@ export class GalleryPage implements Page {
     container.append(this.el);
     this.mounted = true;
 
-    const stage = new GalleryStage(this.results);
-    this.cards.forEach((card) => stage.addTile(card.entry, card.stageEl));
-    this.stage = stage;
     this.observer.observe(this.results);
 
     window.requestAnimationFrame(() => {
-      if (this.stage !== stage) return;
+      if (!this.mounted) return;
       this.columns = this.columnCount();
       this.updateRows();
       window.scrollTo({ top: state.scroll });
-      stage.refresh();
     });
   }
 
@@ -285,8 +282,6 @@ export class GalleryPage implements Page {
     this.observer.disconnect();
     window.cancelAnimationFrame(this.resizeFrame);
     this.resizeFrame = 0;
-    this.stage?.destroy();
-    this.stage = undefined;
     this.el.remove();
   }
 
@@ -299,7 +294,20 @@ export class GalleryPage implements Page {
   }
 
   private createCard(entry: AnimationEntry): GalleryCard {
-    const stageEl = h('div', { class: 'gallery-card-stage' });
+    const stageEl = h(
+      'div',
+      { class: 'gallery-card-stage' },
+      SCHEMES.map((scheme) =>
+        h('img', {
+          class: 'gallery-card-preview',
+          dataset: { scheme },
+          alt: '',
+          loading: 'lazy',
+          decoding: 'async',
+          src: previewUrl(entry.id, scheme)
+        })
+      )
+    );
     const chips = h('div', { class: 'gallery-card-tags' });
     const el = h(
       'article',
@@ -328,7 +336,7 @@ export class GalleryPage implements Page {
       ),
       chips
     );
-    const card = { entry, el, stageEl };
+    const card = { entry, el };
     this.renderChips(card, chips, false);
     return card;
   }
@@ -466,7 +474,6 @@ export class GalleryPage implements Page {
     this.empty.hidden = matched.length > 0;
     this.columns = this.columnCount();
     this.updateRows();
-    if (this.mounted) this.stage?.refresh();
   }
 
   private section(group: string, cards: GalleryCard[], collapsible: boolean): HTMLElement {
@@ -482,7 +489,6 @@ export class GalleryPage implements Page {
       if (state.open.has(group)) state.open.delete(group);
       else state.open.add(group);
       this.updateRows();
-      this.stage?.refresh();
     };
     toggle.addEventListener('click', flip);
     more.addEventListener('click', flip);
@@ -506,7 +512,6 @@ export class GalleryPage implements Page {
     return grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length) : 1;
   }
 
-  // Row limits change the results height, which re-triggers the observer: defer and skip unchanged widths.
   private onResize(): void {
     if (this.resizeFrame) return;
     this.resizeFrame = window.requestAnimationFrame(() => {
@@ -515,7 +520,6 @@ export class GalleryPage implements Page {
       if (columns === this.columns) return;
       this.columns = columns;
       this.updateRows();
-      this.stage?.layout();
     });
   }
 

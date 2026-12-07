@@ -1,7 +1,7 @@
 import { AnimationEntry, componentFor, ParamValues, PUA_VERSION } from '../catalog';
 import { usageCode } from '../components/CodeBlock';
 import { PreviewStage } from '../pixi/PreviewStage';
-import { buildStandalone } from '../standalone/bundle';
+import { buildCore, buildStandalone, CORE_FILE } from '../standalone/bundle';
 import { createZip, ZipEntry } from './zip';
 
 export async function downloadComponent(entry: AnimationEntry, values: ParamValues, stage: PreviewStage): Promise<void> {
@@ -10,7 +10,8 @@ export async function downloadComponent(entry: AnimationEntry, values: ParamValu
   const assets = await stage.exportAssets();
 
   const entries: ZipEntry[] = [
-    { name: `${folder}/${folder}.ts`, data: buildStandalone(component, PUA_VERSION) },
+    { name: `${folder}/${folder}.ts`, data: buildStandalone(component) },
+    { name: `${folder}/${CORE_FILE}.ts`, data: buildCore() },
     { name: `${folder}/usage.ts`, data: usageCode(entry, values) + '\n' },
     {
       name: `${folder}/preset.json`,
@@ -39,7 +40,8 @@ function readme(entry: AnimationEntry, folder: string, assetNames: string[]): st
     '',
     '## Files',
     '',
-    `- ${folder}.ts — standalone TypeScript component. Copy it into your playable; it needs only pixi.js.`,
+    `- ${folder}.ts — the animation, written with tween.js.`,
+    `- ${CORE_FILE}.ts — the shared core it imports. One copy serves every PUA component; it needs pixi.js and @tweenjs/tween.js.`,
     '- usage.ts — the call with the values set in the dev panel.',
     '- preset.json — those values as data.',
     '- assets/ — the images used by the preview: your uploads, or the default placeholders rendered as PNG.',
@@ -50,7 +52,7 @@ function readme(entry: AnimationEntry, folder: string, assetNames: string[]): st
     '',
     '## Usage',
     '',
-    `1. Copy ${folder}.ts next to your UI code (for example src/ui/${folder}.ts).`,
+    `1. Copy ${folder}.ts and ${CORE_FILE}.ts next to your UI code (for example into src/ui/).`,
     '2. Paste the lines from usage.ts where the animation should start.',
     '3. Replace the placeholder display objects with your own sprites, texts or containers.',
     ''

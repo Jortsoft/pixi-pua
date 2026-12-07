@@ -1,4 +1,3 @@
-// Shared fragment helpers: unitCoord() maps the filter frame to 0..1, sampleClamped() keeps lookups inside it.
 const HELPERS = `
 vec2 unitCoord() {
   return vTextureCoord * inputSize.xy / outputFrame.zw;
@@ -9,7 +8,6 @@ vec4 sampleClamped(vec2 coord) {
 }
 `;
 
-// PixiJS v7 header. The filter vertex shader declares these uniforms as highp; the fragment copies must match or linking fails.
 export const PREAMBLE: string =
   `varying vec2 vTextureCoord;
 uniform sampler2D uSampler;
@@ -18,7 +16,6 @@ uniform highp vec4 inputClamp;
 uniform highp vec4 outputFrame;
 ` + HELPERS;
 
-// PixiJS v8 header: same shader bodies, with the v7 uniform names mapped onto the v8 ones.
 export const PREAMBLE_V8: string =
   `varying vec2 vTextureCoord;
 uniform sampler2D uTexture;

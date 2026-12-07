@@ -1,8 +1,13 @@
-import { easings, resolveEasing } from '../core/easing.js';
-import { find, run } from '../core/engine.js';
-import { DEG_TO_RAD, DIRECTIONS } from '../core/geometry.js';
+import { Easing, Interpolation, Tween } from '@tweenjs/tween.js';
+import { oscillation, resolveEasing, swelling } from '../core/easing.js';
+import { play } from '../core/engine.js';
+import { appear, fadeAway, fadeTo } from '../core/fade.js';
+import { DEG_TO_RAD, DIRECTIONS, scaleBy } from '../core/geometry.js';
+import { arc, loopPath, phases, swing, xyPath } from '../core/keyframes.js';
+import type { Phase } from '../core/keyframes.js';
 import { resolveEnd } from '../core/options.js';
-import { keepRestAlpha, takeRestAlpha, takeRestPosition, takeRestRotation, takeRestScale } from '../core/rest.js';
+import { takeRestAlpha, takeRestPosition, takeRestRotation, takeRestScale } from '../core/rest.js';
+import type { XY } from '../core/rest.js';
 import type { PuaEnd, PuaOptions, PuaTarget, SlideDirection } from '../types.js';
 
 export interface TutorialTapOptions {
@@ -32,33 +37,73 @@ export interface TutorialPointOptions {
   delay?: number;
 }
 
-function fadeEdges(u: number, edge: number): number {
-  if (u >= 1) return 0;
-  if (u < edge) return u / edge;
-  if (u > 1 - edge) return (1 - u) / edge;
-  return 1;
+function showDuring(
+  hand: PuaTarget,
+  gesture: number,
+  interval: number,
+  inShare: number,
+  outShare: number,
+  delay: number | undefined
+): void {
+  const alpha = takeRestAlpha(hand);
+  hand.alpha = 0;
+
+  const tween = new Tween(hand)
+    .to({ alpha: [alpha, alpha, 0, 0] }, interval)
+    .interpolation(
+      phases([gesture * inShare], [gesture * (1 - inShare - outShare)], [gesture * outShare], [interval - gesture])
+    )
+    .delay(delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'alpha', tween, { base: { alpha } });
+}
+
+function pressDuring(
+  hand: PuaTarget,
+  depth: number,
+  gesture: number,
+  interval: number,
+  down: number,
+  up: number,
+  delay: number | undefined
+): void {
+  const rest = takeRestScale(hand);
+  const pressed = scaleBy(rest, depth);
+  hand.scale.copyFrom(rest);
+
+  const tween = new Tween(hand.scale)
+    .to(xyPath(pressed, pressed, rest, rest), interval)
+    .interpolation(
+      phases(
+        [gesture * down, Easing.Quadratic.Out],
+        [gesture * (1 - down - up)],
+        [gesture * up, Easing.Quadratic.Out],
+        [interval - gesture]
+      )
+    )
+    .delay(delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'scale', tween, { base: rest });
+}
+
+function offsetBy(rest: XY, direction: SlideDirection, distance: number): XY {
+  const dir = DIRECTIONS[direction];
+  return { x: rest.x + dir.x * distance, y: rest.y + dir.y * distance };
 }
 
 export function tutorialTap(hand: PuaTarget, options: TutorialTapOptions = {}): void {
   const rest = takeRestScale(hand);
   const interval = options.interval ?? 1100;
-  const active = Math.min(1, (options.duration ?? 300) / interval);
-  const depth = options.depth ?? 0.85;
+  const tap = Math.min(options.duration ?? 300, interval);
   hand.visible = true;
+  hand.scale.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const u = p / active;
-      const s = u >= 1 ? 1 : 1 - (1 - depth) * Math.sin(u * Math.PI);
-      hand.scale.set(rest.x * s, rest.y * s);
-    }
-  });
+  const tween = new Tween(hand.scale)
+    .to(xyPath(scaleBy(rest, options.depth ?? 0.85), rest, rest), interval)
+    .interpolation(phases(...arc(tap), [interval - tap]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'scale', tween, { base: rest });
 }
 
 export function tutorialSwipe(
@@ -68,112 +113,49 @@ export function tutorialSwipe(
   options: TutorialSwipeOptions = {}
 ): void {
   const rest = takeRestPosition(hand);
-  const alpha = takeRestAlpha(hand);
-  const dir = DIRECTIONS[direction];
   const interval = options.interval ?? 1400;
-  const active = Math.min(1, (options.duration ?? 700) / interval);
+  const swipe = Math.min(options.duration ?? 700, interval);
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const u = p / active;
-      const t = u >= 1 ? 0 : easings.cubicInOut(u);
-      hand.position.set(rest.x + dir.x * distance * t, rest.y + dir.y * distance * t);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      hand.alpha = alpha * fadeEdges(p / active, 0.18);
-    }
-  });
+  const tween = new Tween(hand.position)
+    .to(xyPath(offsetBy(rest, direction, distance), rest, rest), interval)
+    .interpolation(phases([swipe, Easing.Cubic.InOut], [0], [interval - swipe]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
+  showDuring(hand, swipe, interval, 0.18, 0.18, options.delay);
 }
 
 export function tutorialDrag(hand: PuaTarget, x: number, y: number, options: TutorialDragOptions = {}): void {
-  const restPosition = takeRestPosition(hand);
-  const restScale = takeRestScale(hand);
-  const alpha = takeRestAlpha(hand);
+  const rest = takeRestPosition(hand);
   const interval = options.interval ?? 1800;
-  const active = Math.min(1, (options.duration ?? 1000) / interval);
-  const depth = options.depth ?? 0.85;
+  const drag = Math.min(options.duration ?? 1000, interval);
+  const to = { x, y };
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: (p) => {
-      const u = p / active;
-      let s = 1;
-      if (u < 0.15) s = 1 - (1 - depth) * easings.quadOut(u / 0.15);
-      else if (u < 0.8) s = depth;
-      else if (u < 1) s = depth + (1 - depth) * easings.quadOut((u - 0.8) / 0.2);
-      hand.scale.set(restScale.x * s, restScale.y * s);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restPosition,
-    onUpdate: (p) => {
-      const u = p / active;
-      let t = 0;
-      if (u >= 0.8 && u < 1) t = 1;
-      else if (u >= 0.15 && u < 0.8) t = easings.cubicInOut((u - 0.15) / 0.65);
-      hand.position.set(restPosition.x + (x - restPosition.x) * t, restPosition.y + (y - restPosition.y) * t);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      hand.alpha = alpha * fadeEdges(p / active, 0.1);
-    }
-  });
+  pressDuring(hand, options.depth ?? 0.85, drag, interval, 0.15, 0.2, options.delay);
+  const tween = new Tween(hand.position)
+    .to(xyPath(rest, to, to, rest, rest), interval)
+    .interpolation(phases([drag * 0.15], [drag * 0.65, Easing.Cubic.InOut], [drag * 0.2], [0], [interval - drag]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
+  showDuring(hand, drag, interval, 0.1, 0.1, options.delay);
 }
 
 export function tutorialPoint(hand: PuaTarget, options: TutorialPointOptions = {}): void {
   const rest = takeRestPosition(hand);
-  const dir = DIRECTIONS[options.direction ?? 'bottom'];
-  const distance = options.distance ?? 14;
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: options.duration ?? 900,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const t = 0.5 - 0.5 * Math.cos(p * Math.PI * 2);
-      hand.position.set(rest.x + dir.x * distance * t, rest.y + dir.y * distance * t);
-    }
-  });
+  const tween = new Tween(hand.position)
+    .to(xyPath(offsetBy(rest, options.direction ?? 'bottom', options.distance ?? 14), rest), options.duration ?? 900)
+    .interpolation(swing)
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
 }
 
 export interface TutorialDoubleTapOptions {
@@ -224,128 +206,76 @@ export function tutorialDoubleTap(hand: PuaTarget, options: TutorialDoubleTapOpt
   const interval = options.interval ?? 1400;
   const tap = options.duration ?? 160;
   const gap = options.gap ?? 120;
-  const depth = options.depth ?? 0.85;
+  const pressed = scaleBy(rest, options.depth ?? 0.85);
   hand.visible = true;
+  hand.scale.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const t = p * interval;
-      const first = t < tap ? Math.sin((t / tap) * Math.PI) : 0;
-      const second = t >= tap + gap && t < tap * 2 + gap ? Math.sin(((t - tap - gap) / tap) * Math.PI) : 0;
-      const s = 1 - (1 - depth) * Math.max(first, second);
-      hand.scale.set(rest.x * s, rest.y * s);
-    }
-  });
+  const tween = new Tween(hand.scale)
+    .to(xyPath(pressed, rest, rest, pressed, rest, rest), interval)
+    .interpolation(phases(...arc(tap), [gap], ...arc(tap), [interval - tap * 2 - gap]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'scale', tween, { base: rest });
 }
 
 export function tutorialHold(hand: PuaTarget, options: TutorialHoldOptions = {}): void {
-  const rest = takeRestScale(hand);
-  const interval = options.interval ?? 2000;
-  const hold = options.hold ?? 800;
-  const depth = options.depth ?? 0.85;
   const press = options.press ?? 150;
+  const gesture = press * 2 + (options.hold ?? 800);
   hand.visible = true;
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const t = p * interval;
-      let k = 0;
-      if (t < press) k = easings.quadOut(t / press);
-      else if (t < press + hold) k = 1;
-      else if (t < press * 2 + hold) k = 1 - easings.quadOut((t - press - hold) / press);
-      const s = 1 - (1 - depth) * k;
-      hand.scale.set(rest.x * s, rest.y * s);
-    }
-  });
+  pressDuring(
+    hand,
+    options.depth ?? 0.85,
+    gesture,
+    Math.max(options.interval ?? 2000, gesture),
+    press / gesture,
+    press / gesture,
+    options.delay
+  );
 }
 
 export function tutorialCircle(hand: PuaTarget, options: TutorialCircleOptions = {}): void {
   const rest = takeRestPosition(hand);
   const radius = options.radius ?? 50;
-  const direction = options.clockwise === false ? -1 : 1;
+  const turn = options.clockwise === false ? -Math.PI * 2 : Math.PI * 2;
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: options.duration ?? 1600,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const a = -Math.PI / 2 + direction * p * Math.PI * 2;
-      hand.position.set(rest.x + Math.cos(a) * radius, rest.y + radius + Math.sin(a) * radius);
-    }
-  });
+  const tween = new Tween(hand.position)
+    .to(
+      {
+        x: loopPath(8, (p) => rest.x + Math.sin(p * turn) * radius),
+        y: loopPath(8, (p) => rest.y + (1 - Math.cos(p * turn)) * radius)
+      },
+      options.duration ?? 1600
+    )
+    .interpolation(Interpolation.CatmullRom)
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
 }
 
 export function tutorialPath(hand: PuaTarget, points: Point[], options: TutorialPathOptions = {}): void {
   const rest = takeRestPosition(hand);
-  const restScale = takeRestScale(hand);
-  const alpha = takeRestAlpha(hand);
   const interval = options.interval ?? 2600;
-  const active = Math.min(1, (options.duration ?? 1800) / interval);
-  const depth = options.depth ?? 0.85;
+  const gesture = Math.min(options.duration ?? 1800, interval);
   const route = [rest, ...points];
   const lengths = route.slice(1).map((point, i) => Math.hypot(point.x - route[i].x, point.y - route[i].y));
   const total = lengths.reduce((sum, length) => sum + length, 0) || 1;
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const u = p / active;
-      const t = u >= 1 || u < 0.15 ? 0 : u >= 0.85 ? 1 : easings.sineInOut((u - 0.15) / 0.7);
-      const position = alongRoute(route, lengths, total * t);
-      hand.position.set(position.x, position.y);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: (p) => {
-      const u = p / active;
-      let s = 1;
-      if (u < 0.15) s = 1 - (1 - depth) * easings.quadOut(u / 0.15);
-      else if (u < 0.85) s = depth;
-      else if (u < 1) s = depth + (1 - depth) * easings.quadOut((u - 0.85) / 0.15);
-      hand.scale.set(restScale.x * s, restScale.y * s);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      hand.alpha = alpha * fadeEdges(p / active, 0.1);
-    }
-  });
+  pressDuring(hand, options.depth ?? 0.85, gesture, interval, 0.15, 0.15, options.delay);
+  const tween = new Tween({ travelled: 0 })
+    .to({ travelled: [0, total, total, 0, 0] }, interval)
+    .interpolation(
+      phases([gesture * 0.15], [gesture * 0.7, Easing.Sinusoidal.InOut], [gesture * 0.15], [0], [interval - gesture])
+    )
+    .delay(options.delay ?? 0)
+    .repeat(Infinity)
+    .onUpdate(({ travelled }) => hand.position.copyFrom(alongRoute(route, lengths, travelled)));
+  play(hand, 'position', tween, { base: rest });
+  showDuring(hand, gesture, interval, 0.1, 0.1, options.delay);
 }
 
 export function tutorialTapSequence(hand: PuaTarget, points: Point[], options: TutorialTapSequenceOptions = {}): void {
@@ -354,67 +284,38 @@ export function tutorialTapSequence(hand: PuaTarget, points: Point[], options: T
   const alpha = takeRestAlpha(hand);
   const tap = options.tapDuration ?? 300;
   const move = options.moveDuration ?? 350;
-  const depth = options.depth ?? 0.85;
+  const pressed = scaleBy(restScale, options.depth ?? 0.85);
   const stops = [rest, ...points];
-  const step = tap + move;
-  const length = stops.length * step;
+  const length = stops.length * (tap + move);
   const interval = Math.max(options.interval ?? length + 600, length);
+  const pause = interval - length;
+  const fade = Math.min(300, pause);
   hand.visible = true;
+  hand.position.copyFrom(rest);
+  hand.scale.copyFrom(restScale);
+  hand.alpha = alpha;
 
-  const stopAt = (t: number): number => Math.min(stops.length - 1, Math.floor(t / step));
+  const travel = new Tween(hand.position)
+    .to(xyPath(...stops.flatMap((stop, i) => [stop, stops[i + 1] ?? stop]), rest, rest), interval)
+    .interpolation(phases(...stops.flatMap((): Phase[] => [[tap], [move, Easing.Sinusoidal.InOut]]), [0], [pause]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', travel, { base: rest });
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const t = p * interval;
-      if (t >= length) {
-        hand.position.set(rest.x, rest.y);
-        return;
-      }
-      const i = stopAt(t);
-      const local = t - i * step;
-      const from = stops[i];
-      const to = stops[Math.min(i + 1, stops.length - 1)];
-      const k = local < tap ? 0 : easings.sineInOut((local - tap) / move);
-      hand.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
-    }
-  });
+  const tapping = new Tween(hand.scale)
+    .to(xyPath(...stops.flatMap(() => [pressed, restScale, restScale]), restScale), interval)
+    .interpolation(phases(...stops.flatMap(() => [...arc(tap), [move] as Phase]), [pause]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'scale', tapping, { base: restScale });
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: (p) => {
-      const t = p * interval;
-      const local = t - stopAt(t) * step;
-      const k = t < length && local < tap ? Math.sin((local / tap) * Math.PI) : 0;
-      const s = 1 - (1 - depth) * k;
-      hand.scale.set(restScale.x * s, restScale.y * s);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      const t = p * interval;
-      const tail = interval - length;
-      const fade = t < length ? 1 : tail > 0 ? Math.max(0, 1 - (t - length) / Math.min(300, tail)) : 1;
-      hand.alpha = alpha * fade;
-    }
-  });
+  const hidden = pause > 0 ? 0 : alpha;
+  const fading = new Tween(hand)
+    .to({ alpha: [alpha, hidden, hidden] }, interval)
+    .interpolation(phases([length], [fade], [pause - fade]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'alpha', fading, { base: { alpha } });
 }
 
 function alongRoute(route: Point[], lengths: number[], distance: number): Point {
@@ -481,35 +382,21 @@ export function tutorialScrub(
 ): void {
   const rest = takeRestPosition(hand);
   const restScale = takeRestScale(hand);
-  const dir = DIRECTIONS[direction];
+  const pressed = scaleBy(restScale, options.depth ?? 0.85);
   const duration = options.duration ?? 900;
-  const depth = options.depth ?? 0.85;
   hand.visible = true;
+  hand.position.copyFrom(rest);
+  hand.scale.copyFrom(pressed);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: () => {
-      hand.scale.set(restScale.x * depth, restScale.y * depth);
-    }
-  });
+  const hold = new Tween(hand.scale).to(pressed, duration).repeat(Infinity);
+  play(hand, 'scale', hold, { base: restScale });
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const t = 0.5 - 0.5 * Math.cos(p * Math.PI * 2);
-      hand.position.set(rest.x + dir.x * distance * t, rest.y + dir.y * distance * t);
-    }
-  });
+  const rub = new Tween(hand.position)
+    .to(xyPath(offsetBy(rest, direction, distance), rest), duration)
+    .interpolation(swing)
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', rub, { base: rest });
 }
 
 export function tutorialFlick(
@@ -519,138 +406,63 @@ export function tutorialFlick(
   options: TutorialFlickOptions = {}
 ): void {
   const rest = takeRestPosition(hand);
-  const restScale = takeRestScale(hand);
-  const alpha = takeRestAlpha(hand);
-  const dir = DIRECTIONS[direction];
   const interval = options.interval ?? 1500;
-  const active = Math.min(1, (options.duration ?? 550) / interval);
-  const depth = options.depth ?? 0.85;
+  const flick = Math.min(options.duration ?? 550, interval);
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: (p) => {
-      const u = p / active;
-      let s = 1;
-      if (u < 0.3) s = 1 - (1 - depth) * easings.quadOut(u / 0.3);
-      else if (u < 1) s = depth + (1 - depth) * easings.quadOut((u - 0.3) / 0.7);
-      hand.scale.set(restScale.x * s, restScale.y * s);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const u = p / active;
-      const t = u < 0.3 || u >= 1 ? 0 : easings.cubicOut((u - 0.3) / 0.7);
-      hand.position.set(rest.x + dir.x * distance * t, rest.y + dir.y * distance * t);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      const u = p / active;
-      const k = u >= 1 ? 0 : u < 0.15 ? u / 0.15 : u > 0.6 ? (1 - u) / 0.4 : 1;
-      hand.alpha = alpha * k;
-    }
-  });
+  pressDuring(hand, options.depth ?? 0.85, flick, interval, 0.3, 0.7, options.delay);
+  const tween = new Tween(hand.position)
+    .to(xyPath(rest, offsetBy(rest, direction, distance), rest, rest), interval)
+    .interpolation(phases([flick * 0.3], [flick * 0.7, Easing.Cubic.Out], [0], [interval - flick]))
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
+  showDuring(hand, flick, interval, 0.15, 0.4, options.delay);
 }
 
 export function tutorialArc(hand: PuaTarget, x: number, y: number, options: TutorialArcOptions = {}): void {
-  const restPosition = takeRestPosition(hand);
-  const restScale = takeRestScale(hand);
-  const alpha = takeRestAlpha(hand);
+  const rest = takeRestPosition(hand);
   const interval = options.interval ?? 1800;
-  const active = Math.min(1, (options.duration ?? 1000) / interval);
+  const gesture = Math.min(options.duration ?? 1000, interval);
   const height = options.height ?? 60;
-  const depth = options.depth ?? 0.85;
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'scale',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restScale,
-    onUpdate: (p) => {
-      const u = p / active;
-      let s = 1;
-      if (u < 0.15) s = 1 - (1 - depth) * easings.quadOut(u / 0.15);
-      else if (u < 0.8) s = depth;
-      else if (u < 1) s = depth + (1 - depth) * easings.quadOut((u - 0.8) / 0.2);
-      hand.scale.set(restScale.x * s, restScale.y * s);
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'position',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: restPosition,
-    onUpdate: (p) => {
-      const u = p / active;
-      let t = 0;
-      if (u >= 0.8 && u < 1) t = 1;
-      else if (u >= 0.15 && u < 0.8) t = easings.sineInOut((u - 0.15) / 0.65);
+  pressDuring(hand, options.depth ?? 0.85, gesture, interval, 0.15, 0.2, options.delay);
+  const tween = new Tween({ flight: 0 })
+    .to({ flight: [0, 1, 1, 0, 0] }, interval)
+    .interpolation(
+      phases([gesture * 0.15], [gesture * 0.65, Easing.Sinusoidal.InOut], [gesture * 0.2], [0], [interval - gesture])
+    )
+    .delay(options.delay ?? 0)
+    .repeat(Infinity)
+    .onUpdate(({ flight }) => {
       hand.position.set(
-        restPosition.x + (x - restPosition.x) * t,
-        restPosition.y + (y - restPosition.y) * t - height * Math.sin(t * Math.PI)
+        rest.x + (x - rest.x) * flight,
+        rest.y + (y - rest.y) * flight - height * Math.sin(flight * Math.PI)
       );
-    }
-  });
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { alpha },
-    onUpdate: (p) => {
-      hand.alpha = alpha * fadeEdges(p / active, 0.1);
-    }
-  });
+    });
+  play(hand, 'position', tween, { base: rest });
+  showDuring(hand, gesture, interval, 0.1, 0.1, options.delay);
 }
 
 export function tutorialWave(hand: PuaTarget, options: TutorialWaveOptions = {}): void {
   const rest = takeRestRotation(hand);
   const interval = options.interval ?? 1800;
+  const length = Math.min(options.duration ?? WAVE_LENGTH, interval);
   const angle = (options.angle ?? 14) * DEG_TO_RAD;
-  const waves = options.waves ?? 2;
-  const active = Math.min(1, (options.duration ?? WAVE_LENGTH) / interval);
+  const delay = options.delay ?? 0;
   hand.visible = true;
+  hand.rotation = rest;
 
-  run({
-    target: hand,
-    channel: 'rotation',
-    duration: interval,
-    delay: options.delay,
-    loop: true,
-    base: { rotation: rest },
-    onUpdate: (p) => {
-      const u = p / active;
-      hand.rotation = u >= 1 ? rest : rest + Math.sin(u * Math.PI * 2 * waves) * Math.sin(u * Math.PI) * angle;
-    }
-  });
+  const tween = new Tween(hand)
+    .to({ rotation: rest + angle }, length)
+    .easing(oscillation((options.waves ?? 2) * 2, undefined, swelling))
+    .delay(delay)
+    .repeat(Infinity)
+    .repeatDelay(interval - length + delay);
+  play(hand, 'rotation', tween, { base: { rotation: rest } });
 }
 
 export function tutorialFigureEight(hand: PuaTarget, options: TutorialFigureEightOptions = {}): void {
@@ -658,87 +470,52 @@ export function tutorialFigureEight(hand: PuaTarget, options: TutorialFigureEigh
   const width = options.width ?? 120;
   const height = options.height ?? 50;
   hand.visible = true;
+  hand.position.copyFrom(rest);
 
-  run({
-    target: hand,
-    channel: 'position',
-    duration: options.duration ?? 2200,
-    delay: options.delay,
-    loop: true,
-    base: rest,
-    onUpdate: (p) => {
-      const a = p * Math.PI * 2;
-      hand.position.set(rest.x + Math.sin(a) * width * 0.5, rest.y + Math.sin(a * 2) * height * 0.5);
-    }
-  });
+  const tween = new Tween(hand.position)
+    .to(
+      {
+        x: loopPath(16, (p) => rest.x + Math.sin(p * Math.PI * 2) * width * 0.5),
+        y: loopPath(16, (p) => rest.y + Math.sin(p * Math.PI * 4) * height * 0.5)
+      },
+      options.duration ?? 2200
+    )
+    .interpolation(Interpolation.CatmullRom)
+    .delay(options.delay ?? 0)
+    .repeat(Infinity);
+  play(hand, 'position', tween, { base: rest });
 }
 
 export function tutorialIn(hand: PuaTarget, end?: PuaEnd<TutorialInOptions>): void {
   const o = resolveEnd(end);
   const rest = takeRestPosition(hand);
-  const alpha = takeRestAlpha(hand);
-  const dir = DIRECTIONS[o.direction ?? 'bottom'];
-  const distance = o.distance ?? 40;
+  const alpha = appear(hand);
   const duration = o.duration ?? 350;
+  hand.position.copyFrom(offsetBy(rest, o.direction ?? 'bottom', o.distance ?? 40));
 
-  hand.visible = true;
-  if (!find(hand, 'alpha')) hand.alpha = 0;
-  hand.position.set(rest.x + dir.x * distance, rest.y + dir.y * distance);
-
-  run({
-    target: hand,
-    channel: 'alpha',
-    object: hand,
-    to: { alpha },
-    duration,
-    easing: easings.quadOut,
-    delay: o.delay,
-    base: { alpha }
-  });
-  run({
-    target: hand,
-    channel: 'position',
-    object: hand.position,
-    to: rest,
-    duration,
-    easing: resolveEasing(o.easing, 'cubicOut'),
-    delay: o.delay,
-    base: rest,
-    onComplete: o.onComplete
-  });
+  fadeTo(hand, alpha, duration, o.delay);
+  const tween = new Tween(hand.position)
+    .to(rest, duration)
+    .easing(resolveEasing(o.easing, 'cubicOut'))
+    .delay(o.delay ?? 0);
+  play(hand, 'position', tween, { base: rest, onComplete: o.onComplete });
 }
 
 export function tutorialOut(hand: PuaTarget, end?: PuaEnd<TutorialInOptions>): void {
   const o = resolveEnd(end);
   const rest = takeRestPosition(hand);
-  const alpha = takeRestAlpha(hand);
-  const dir = DIRECTIONS[o.direction ?? 'bottom'];
-  const distance = o.distance ?? 40;
   const duration = o.duration ?? 300;
 
-  run({
-    target: hand,
-    channel: 'alpha',
-    object: hand,
-    to: { alpha: 0 },
-    duration,
-    easing: easings.quadIn,
-    delay: o.delay,
-    base: { alpha },
-    onComplete: () => keepRestAlpha(hand, alpha)
-  });
-  run({
-    target: hand,
-    channel: 'position',
-    object: hand.position,
-    to: { x: rest.x + dir.x * distance, y: rest.y + dir.y * distance },
-    duration,
-    easing: resolveEasing(o.easing, 'cubicIn'),
-    delay: o.delay,
+  fadeAway(hand, duration, o.delay);
+  const tween = new Tween(hand.position)
+    .to(offsetBy(rest, o.direction ?? 'bottom', o.distance ?? 40), duration)
+    .easing(resolveEasing(o.easing, 'cubicIn'))
+    .delay(o.delay ?? 0);
+  play(hand, 'position', tween, {
     base: rest,
     onComplete: () => {
       hand.visible = false;
-      hand.position.set(rest.x, rest.y);
+      hand.position.copyFrom(rest);
       o.onComplete?.();
     }
   });

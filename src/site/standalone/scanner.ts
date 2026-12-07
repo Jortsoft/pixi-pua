@@ -15,8 +15,6 @@ const DECLARATION =
 const IMPORT = /^import\s+(type\s+)?([\s\S]*?)\s+from\s+['"]([^'"]+)['"]\s*;?$/;
 const REGEX_KEYWORDS = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'throw', 'void', 'delete', 'await']);
 
-// Splits a TypeScript module into top-level statements, treating strings, template literals,
-// regex literals and comments as opaque so braces inside them never affect nesting.
 export function splitBlocks(source: string): Block[] {
   const blocks: Block[] = [];
   const n = source.length;
@@ -136,8 +134,6 @@ function parseSpecifiers(clause: string): string[] {
     .map((item) => item.split(/\s+as\s+/).pop() as string);
 }
 
-// A '}' only closes a function/class/interface statement when what follows starts a new statement
-// (or the file ends); otherwise it closed an object type inside a signature, e.g. '): { w: number } {'.
 function startsNewStatement(source: string, i: number): boolean {
   let j = i;
   while (j < source.length && /\s/.test(source[j])) j++;

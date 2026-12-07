@@ -2,9 +2,6 @@ import { BlurFilter, Filter, VERSION } from 'pixi.js';
 import type { Text } from 'pixi.js';
 import { PREAMBLE, PREAMBLE_V8, VERTEX_V8 } from './shaders.js';
 
-// Everything that differs between PixiJS v7 and v8 lives here; the casts are deliberate,
-// because the same source is compiled against either version's types.
-
 export type Uniforms = Record<string, number | number[]>;
 export type ShaderFilter = Filter & { uniforms: Record<string, any> };
 

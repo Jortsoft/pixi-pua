@@ -67,83 +67,6 @@ export const CTA_TITLE = 'LEVEL COMPLETE!';
 export const CTA_BUTTON = 'PLAY';
 export const TEXT_DEMO = 'LEVEL UP!';
 
-const COMPONENTS: Record<string, string[]> = {
-  'cta-popup': [
-    'popupIn',
-    'popupOut',
-    'popupDrop',
-    'popupSlideUp',
-    'popupSlideDown',
-    'popupFlipIn',
-    'popupBounceIn',
-    'popupSwingIn',
-    'overlayIn',
-    'overlayOut',
-    'ctaShow',
-    'ctaHide',
-    'ctaCelebrate',
-    'popupSlideIn',
-    'popupSlideOut',
-    'popupElasticIn',
-    'popupUnfoldIn',
-    'popupSpinIn',
-    'popupZoomOut',
-    'popupFlipOut',
-    'popupSwingOut',
-    'popupFallOut',
-    'overlayPulse'
-  ],
-  button: [
-    'buttonPress',
-    'buttonDown',
-    'buttonUp',
-    'buttonIdle',
-    'buttonHop',
-    'buttonWiggle',
-    'buttonSqueeze',
-    'buttonIn',
-    'buttonOut',
-    'buttonPop',
-    'buttonShake',
-    'buttonPulse',
-    'buttonFloat',
-    'buttonTada',
-    'buttonBlink'
-  ],
-  tutorial: [
-    'tutorialTap',
-    'tutorialDoubleTap',
-    'tutorialHold',
-    'tutorialSwipe',
-    'tutorialDrag',
-    'tutorialPoint',
-    'tutorialCircle',
-    'tutorialPath',
-    'tutorialTapSequence',
-    'tutorialScrub',
-    'tutorialFlick',
-    'tutorialArc',
-    'tutorialWave',
-    'tutorialFigureEight',
-    'tutorialIn',
-    'tutorialOut'
-  ],
-  dissolve: ['dissolveIn', 'dissolveOut'],
-  pixelate: ['pixelateIn', 'pixelateOut'],
-  blur: ['blurIn', 'blurOut'],
-  wipe: ['wipeIn', 'wipeOut'],
-  iris: ['irisIn', 'irisOut'],
-  blinds: ['blindsIn', 'blindsOut'],
-  fade: ['fadeIn', 'fadeOut'],
-  slide: ['slideIn', 'slideOut'],
-  zoom: ['zoomIn', 'zoomOut'],
-  melt: ['meltIn', 'meltOut'],
-  'clock-wipe': ['clockWipeIn', 'clockWipeOut'],
-  tiles: ['tilesIn', 'tilesOut'],
-  slices: ['slicesIn', 'slicesOut'],
-  vortex: ['vortexIn', 'vortexOut']
-};
-
 const ctaEntrances: CtaEntrance[] = ['pop', 'drop', 'slide', 'flip', 'bounce', 'swing', 'elastic', 'unfold', 'whirl'];
 const ctaExits: CtaExit[] = ['shrink', 'slide', 'zoom', 'flip', 'swing', 'fall'];
 const TUTORIAL_PATH = [
@@ -3336,9 +3259,6 @@ export function findEntry(id: string): AnimationEntry | undefined {
 }
 
 export function componentFor(entry: AnimationEntry): Component {
-  for (const [name, exports] of Object.entries(COMPONENTS)) {
-    if (exports.includes(entry.id)) return { name, exports };
-  }
   return { name: entry.id, exports: [entry.id] };
 }
 
@@ -3353,7 +3273,6 @@ export function defaultValues(params: ParamDef[]): ParamValues {
   return values;
 }
 
-// Options object containing only the values that differ from the defaults, so the snippet stays minimal.
 export function optionsArg(params: ParamDef[], values: ParamValues): OptionsArg {
   return (keys) => {
     const obj: Record<string, CodeArg> = {};

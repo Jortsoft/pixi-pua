@@ -1,17 +1,13 @@
+import type { Tween } from '@tweenjs/tween.js';
 import type { Filter } from 'pixi.js';
-import type { EasingFn, PuaCallback, PuaTarget } from '../types.js';
-import { run } from './engine.js';
+import type { PuaCallback, PuaTarget } from '../types.js';
+import { play } from './engine.js';
 import { shaderFilter } from './compat.js';
 import type { ShaderFilter, Uniforms } from './compat.js';
 
-export interface FilterRun {
-  target: PuaTarget;
-  filter: Filter;
-  duration: number;
-  delay?: number;
-  loop?: boolean;
-  timing?: EasingFn;
-  onUpdate: (progress: number) => void;
+export interface FilterEnd {
+  keepFilter?: boolean;
+  hideTarget?: boolean;
   onComplete?: PuaCallback;
 }
 
@@ -25,18 +21,14 @@ export function rgb(color: number): number[] {
   return [((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
 }
 
-// The engine stops the previous filter animation first (which detaches its filter), then the new filter is attached.
-export function runFilter({ target, filter, duration, delay, loop, timing, onUpdate, onComplete }: FilterRun): void {
-  run({
-    target,
-    channel: 'filter',
-    duration,
-    delay,
-    loop,
-    timing,
-    onUpdate,
+export function playFilter(target: PuaTarget, filter: Filter, tween: Tween, end: FilterEnd = {}): void {
+  play(target, 'filter', tween, {
     onStop: () => detachFilter(target, filter),
-    onComplete
+    onComplete: () => {
+      if (end.hideTarget) target.visible = false;
+      if (!end.keepFilter) detachFilter(target, filter);
+      end.onComplete?.();
+    }
   });
   attachFilter(target, filter);
 }

@@ -22,7 +22,6 @@ function dosDateTime(date: Date): { time: number; date: number } {
   };
 }
 
-// Minimal "stored" (uncompressed) ZIP writer: local headers + central directory + end record.
 export function createZip(entries: ZipEntry[]): Blob {
   const encoder = new TextEncoder();
   const stamp = dosDateTime(new Date());
