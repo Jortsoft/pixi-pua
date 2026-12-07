@@ -320,6 +320,7 @@ export class DocsPage implements Page {
       'Requirements',
       list([
         'PixiJS `7.x` or `8.x`, already installed in your project.',
+        '`@tweenjs/tween.js` `25.x`. The package installs it for you; you only add it yourself when you copy single components.',
         'A bundler that understands ES modules: Vite, webpack, Rollup, esbuild and similar. The package is ESM only.',
         'TypeScript is optional. Type declarations are included, so plain JavaScript projects still get editor hints.',
         'Shader effects need the WebGL renderer. Everything else works on any renderer.'
@@ -333,6 +334,9 @@ export class DocsPage implements Page {
       code('yarn / pnpm', `yarn add ${PACKAGE}\npnpm add ${PACKAGE}`),
       para(
         '`pixi.js` is a peer dependency (`^7.0.0 || ^8.0.0`). The library uses the copy your project already has, so PixiJS is never bundled twice. `@tweenjs/tween.js` is a regular dependency and is installed automatically.'
+      ),
+      para(
+        'You do not set tween.js up yourself: no `update()` call in your game loop and no group to create. The library keeps its own tween group and advances it from the PixiJS shared ticker, so it does not interfere with tweens your project already runs.'
       )
     );
 
@@ -530,6 +534,7 @@ export class DocsPage implements Page {
         'If you prefer not to add the package, every component is also available as a small TypeScript file. It imports one shared file, `pua-core.ts`, which is the same for every component:'
       ),
       steps([
+        'Install tween.js, the only dependency besides PixiJS: `npm install @tweenjs/tween.js`.',
         'Open the component in the gallery and tune it in the dev panel.',
         'Copy the **Component source** block and `pua-core.ts` (the button next to it), or press **Download .zip** to get both files together with a usage snippet and the preview assets.',
         "Save both files next to your UI code and import from the component: `import { pop } from './pop'`."
