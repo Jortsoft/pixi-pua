@@ -1,6 +1,6 @@
 {
   "name": "pixi-pua",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Ready-to-use UI animations for PixiJS v7 and v8: presets, CTA popups, buttons, tutorial hands, text and shader effects.",
   "keywords": [
     "pixi",
